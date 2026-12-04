@@ -1,0 +1,76 @@
+<p align="center">
+  <img src="docs/images/hero.png" alt="Teerathap-SR: multi temporal diffusion super resolution for Sentinel-2" width="100%">
+</p>
+
+<p align="center">
+  <img alt="model" src="https://img.shields.io/badge/model-diffusion%20SR-222222?style=flat-square">
+  <img alt="input" src="https://img.shields.io/badge/input-Sentinel--2%20L2A-222222?style=flat-square">
+  <img alt="scale" src="https://img.shields.io/badge/scale-4x%20to%202.5%20m-222222?style=flat-square">
+  <img alt="status" src="https://img.shields.io/badge/status-R&D-222222?style=flat-square">
+</p>
+
+<p align="center">
+  <b>Sharper Sentinel-2 from several revisits at once: a diffusion model that keeps detail which persists over time and drops what does not.</b><br>
+  Showcase: design, training progress and honest status. The code lives in a private working repository.
+</p>
+
+---
+
+## Why this exists
+
+Sentinel-2 is free and global, but 10 m pixels are too coarse for many Thai fields, roofs and roads. Super resolution models can sharpen it, and the generative ones produce very convincing detail. The problem is that some of that detail is invented.
+
+The best known open models also come from somewhere else. One widely used multi image model uses a 2018 era GAN trained only on US imagery, and does not transfer well outside the US. A newer diffusion based method handles all 12 bands, but looks at only one image at a time.
+
+Teerathap-SR combines the two ideas. Sentinel-2 passes over the same place every few days. Detail that is real shows up in look after look; detail that is noise or hallucination does not. Conditioning a diffusion model on several revisits should reinforce the first and average out the second. The longer term goal is to adapt it to Thai landscapes.
+
+## How it works
+
+![Temporal encoder, diffusion UNet for RGB, band fusion for all 12 bands, and a distilled student for serving. Diagram by the author.](docs/images/architecture.png)
+
+**Stage A: multi temporal RGB.** A shared CNN encodes each of T looks, and attention pooling combines them. Revisit order does not matter. A diffusion UNet (v-prediction, EDM noise schedule) is conditioned on that feature and a bicubic upsample, and produces RGB at 4× (10 m to 2.5 m).
+
+**Stage B: all 12 bands.** A guided, RRDB style fusion network upsamples the 20 m and 60 m bands using the super resolved RGB as a spatial prior. A spectral consistency loss, following Wald's protocol, requires that downsampling the output gives back the input reflectance, so the colours of the land do not drift.
+
+**Serving.** The multi step sampler is distilled into a one to four step student, so the API can run on demand without a GPU kept running all the time.
+
+## Results so far
+
+![Held-out PSNR at 3k, 6k and 40k steps, with the discarded EMA bug run. Diagram by the author.](docs/images/training.png)
+
+Stage A trained on SEN2NAIP pairs (real Sentinel-2 against NAIP aerial imagery) on a single A100. Every checkpoint is scored on the same 270 held-out tiles that were never used in training.
+
+| Checkpoint | Held-out tiles | PSNR | SSIM |
+|---|---|---|---|
+| step 3,000 | 270 | 27.76 dB | 0.697 |
+| step 6,000 | 270 | 29.96 dB | 0.729 |
+| step 40,000 | 270 | 30.44 dB | 0.722 |
+| step 40,000 | 863 (larger, harder set) | 28.04 dB | 0.650 |
+
+The first 6,000 steps gained about 2.2 dB; the next 34,000 gained about 0.5 dB, roughly 55 times less per step. That is the normal shape of diffusion training, and it says the next A100 hours are better spent on Stage B and the baseline comparison than on more Stage A steps.
+
+**A bug worth showing.** One resumed run scored 18.28 dB even though its loss curve looked healthy. The cause was the EMA weights being initialised before the checkpoint loaded, so every EMA checkpoint after a resume was silently wrong. It was fixed, covered with regression tests, and the run was repeated. The table above uses only the fixed runs.
+
+**Not a state of the art claim.** The comparison against the DiffFuSR baseline on the shared OpenSR-test benchmark has not been run yet. Until it is, these numbers show that the pipeline is correct and learning, nothing more.
+
+## Engineering choices
+
+- One A100, used carefully: bf16, gradient checkpointing, gradient accumulation, EMA, checkpoints to cloud storage so a pre-emption costs at most N steps.
+- A deterministic, hash based train/validation split that stays stable as the dataset grows. It survived a 3× growth from 2,851 to 8,851 tiles with the original 270 validation tiles unchanged.
+- Training data choices that keep a commercial path open: NAIP is public domain; research only data is kept separate.
+- Evaluation planned on PSNR, SSIM, LPIPS and spectral angle, plus hallucination metrics on a Thai test set.
+
+## Limitations and next steps
+
+- Stage B (band fusion) and distillation are designed but not yet trained.
+- The DiffFuSR baseline on OpenSR-test still has to be run before any comparison is claimed.
+- Fine-tuning for Thailand needs high resolution Thai reference imagery, for example THEOS-2 through GISTDA, which requires a data sharing agreement.
+- 40,000 steps is well short of the planned 200,000 for Stage A.
+
+## Credits
+
+Designed and built by Teerathap Yaisungnoen. Builds on ideas from satlas-super-resolution and DiffFuSR, and uses the SEN2NAIP dataset.
+
+## License
+
+Text and figures in this repository: CC BY 4.0.
