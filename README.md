@@ -1,6 +1,7 @@
 <p align="center">
-  <img src="docs/images/hero.png" alt="Teerathap-SR: multi temporal diffusion super resolution for Sentinel-2" width="100%">
+  <img src="docs/images/s2_vs_naip.jpg" alt="The same place in Ames, Iowa, from Sentinel-2 at 10 m and from NAIP aerial imagery at 0.6 m" width="100%">
 </p>
+<p align="center"><sub>The gap this project works on: the same streets from Sentinel-2 at 10 m and from aerial imagery at 0.6 m. Pairs like this are what Stage A trains on. Neither side is model output.</sub></p>
 
 <p align="center">
   <img alt="model" src="https://img.shields.io/badge/model-diffusion%20SR-222222?style=flat-square">
@@ -25,6 +26,8 @@ The best known open models also come from somewhere else. One widely used multi 
 Teerathap-SR combines the two ideas. Sentinel-2 passes over the same place every few days. Detail that is real shows up in look after look; detail that is noise or hallucination does not. Conditioning a diffusion model on several revisits should reinforce the first and average out the second. The longer term goal is to adapt it to Thai landscapes.
 
 ## How it works
+
+<img src="docs/images/hero.png" alt="Teerathap-SR: multi temporal diffusion super resolution for Sentinel-2" width="100%">
 
 ![Temporal encoder, diffusion UNet for RGB, band fusion for all 12 bands, and a distilled student for serving. Diagram by the author.](docs/images/architecture.png)
 
